@@ -1,0 +1,552 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: user-service
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/shopverse
+    username: root
+    password: 1234
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    database-platform: org.hibernate.dialect.MySQL8Dialect
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          public-key-location: classpath:my-key.pub
+          
+eureka:
+  client:
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka
+  instance:
+    hostname: localhost
+    prefer-ip-address: true
+
+-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnmxC+I6zErLEwBLKwSdh
+DgDT71M4+gL6yckbIcb8lO+qJqvB6Z+TfvxDc/VLaz3u5ewlJVLcyB3pEvZFL0BF
+3hmiaTfvM55aymKmd5ta8JtstAidPMgQaANqUQOis/oXPqJwJ99nv1HBSrGTkhP+
+Qr0e6KCeMvNt6sqqThKrqNmsLn9sInMc3z8Ggd1V62RRjzmZUznRbng4h3LXKyNZ
+jRj2Ys9HKitM4tCtFWgDpj6edU2+eX8YJdqeceiXOKZF26sGT0GuN9pGNuvF3I0c
+MOLhxrnbZr8Pqqc2S/nWkLtGGMuZ5GnDn2Z3Swr7ckL1APvRD06KA2LQK+ZFtjza
+KwIDAQAB
+-----END PUBLIC KEY-----
+
+package com.shopverse.userservice.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
+
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+public class SecurityConfig {
+
+    @Bean
+    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        http
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.POST, "/users").authenticated()
+                .requestMatchers("/users/email/**").authenticated() 
+                .requestMatchers("/users/admin/**").hasRole("ADMIN")
+                .anyRequest().authenticated()
+            )
+            .oauth2ResourceServer(oauth2 -> oauth2
+                .jwt() 
+            );
+
+        return http.build();
+    }
+}
+
+package com.shopverse.userservice.controller;
+
+import com.shopverse.commonlib.model.UserInfoDTO;
+import com.shopverse.userservice.mapper.UserInfoMapper;
+import com.shopverse.commonlib.dto.PasswordChangeDTO;
+import com.shopverse.commonlib.dto.UserDTO;
+import com.shopverse.commonlib.dto.UserProfileUpdateDTO;
+import com.shopverse.commonlib.dto.UserResponseDTO;
+import com.shopverse.commonlib.dto.UserRoleUpdateDTO;
+import com.shopverse.userservice.mapper.UserMapper;
+import com.shopverse.userservice.entity.User;
+import com.shopverse.userservice.service.UserService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.*;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@RestController
+@RequestMapping("/users")
+public class UserController {
+
+    @Autowired
+    private UserService userService;
+
+    // Lấy tất cả người dùng
+    @GetMapping
+    public ResponseEntity<List<UserResponseDTO>> getUsers() {
+        List<User> users = userService.getAllUsers();
+        List<UserResponseDTO> response = users.stream()
+                .map(UserMapper::toResponseDTO)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(response);
+    }
+
+    // Tạo người dùng mới
+    @PostMapping
+    public ResponseEntity<UserResponseDTO> createUser(@RequestBody UserDTO dto) {
+        try {
+            User user = UserMapper.toEntity(dto);
+            User saved = userService.createUser(user);
+            return ResponseEntity.status(HttpStatus.CREATED).body(UserMapper.toResponseDTO(saved));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+        }
+    }
+
+    // Lấy người dùng theo ID
+    @GetMapping("/{id}")
+    public ResponseEntity<UserResponseDTO> getUserById(@PathVariable Long id) {
+        Optional<User> user = userService.getUserById(id);
+        return user.map(u -> ResponseEntity.ok(UserMapper.toResponseDTO(u)))
+                .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
+    }
+
+    // Lấy người dùng theo email
+    @GetMapping("/email/{email}")
+    public ResponseEntity<UserInfoDTO> getUserByEmail(@PathVariable String email) {
+        Optional<User> user = userService.getUserByEmail(email);
+        return user.map(u -> ResponseEntity.ok(UserInfoMapper.fromEntity(u)))
+                .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
+    }
+
+    // Dashboard dành cho admin
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/admin/dashboard")
+    public ResponseEntity<String> adminDashboard() {
+        return ResponseEntity.ok("Welcome to admin dashboard!");
+    }
+
+    // Cập nhật vai trò người dùng
+    @PreAuthorize("hasRole('ADMIN')")
+    @PutMapping("/{id}/role")
+    public ResponseEntity<UserResponseDTO> updateUserRole(@PathVariable Long id, @RequestBody UserRoleUpdateDTO dto) {
+        Optional<User> optionalUser = userService.getUserById(id);
+        if (optionalUser.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+
+        User user = optionalUser.get();
+        UserMapper.updateRole(user, dto);
+        User updatedUser = userService.updateUser(id, user);
+        return ResponseEntity.ok(UserMapper.toResponseDTO(updatedUser));
+    }
+
+    // Cập nhật thông tin cá nhân
+    @PutMapping("/{id}")
+    public ResponseEntity<UserResponseDTO> updateUserProfile(
+            @PathVariable Long id,
+            @RequestBody UserProfileUpdateDTO dto) {
+
+        Optional<User> optionalUser = userService.getUserById(id);
+        if (optionalUser.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+
+        User user = optionalUser.get();
+
+        // Cập nhật thông tin cá nhân
+        user.setFullName(dto.getFullName());
+        user.setEmail(dto.getEmail());
+        user.setAvatar(dto.getAvatar());
+
+        // Nếu có mật khẩu mới thì cập nhật
+        if (dto.getNewPassword() != null && !dto.getNewPassword().isBlank()) {
+            user.setPassword(dto.getNewPassword()); // nếu bạn dùng mã hóa, hãy gọi encoder ở đây
+        }
+
+        User updatedUser = userService.updateUser(id, user);
+        return ResponseEntity.ok(UserMapper.toResponseDTO(updatedUser));
+    }
+
+    // Xóa người dùng
+    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
+        boolean deleted = userService.deleteUser(id);
+        return deleted ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+    }
+
+    // Tìm kiếm người dùng theo tên
+    @GetMapping("/search")
+    public ResponseEntity<List<UserResponseDTO>> searchUsersByName(@RequestParam String name) {
+        List<User> users = userService.searchUsersByName(name);
+        List<UserResponseDTO> response = users.stream()
+                .map(UserMapper::toResponseDTO)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(response);
+    }
+
+    // Đổi mật khẩu
+    @PutMapping("/{id}/password")
+    @PreAuthorize("#id == authentication.principal.id")
+    public ResponseEntity<String> changePassword(@PathVariable Long id, @RequestBody PasswordChangeDTO dto) {
+        boolean success = userService.changePassword(id, dto.getNewPassword());
+        return success
+                ? ResponseEntity.ok("Mật khẩu đã được cập nhật.")
+                : ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Không thể cập nhật mật khẩu.");
+    }
+
+    // Khóa hoặc mở khóa tài khoản
+    @PutMapping("/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<UserResponseDTO> updateAccountStatus(@PathVariable Long id, @RequestParam boolean active) {
+        Optional<User> optionalUser = userService.getUserById(id);
+        if (optionalUser.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+
+        User user = optionalUser.get();
+        user.setActive(active);
+        User updatedUser = userService.updateUser(id, user);
+        return ResponseEntity.ok(UserMapper.toResponseDTO(updatedUser));
+    }
+}
+
+package com.shopverse.userservice.entity;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "users")
+public class User {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String fullName;
+
+    @Column(unique = true, nullable = false)
+    private String email;
+
+    private String password;
+
+    private String role;
+
+    private String avatar;
+
+    private boolean active = true;
+
+    public User() {
+    }
+
+    public User(Long id, String fullName, String email, String password, String role, String avatar, boolean active) {
+        this.id = id;
+        this.fullName = fullName;
+        this.email = email;
+        this.password = password;
+        this.role = role;
+        this.avatar = avatar;
+        this.active = active;
+    }
+
+    public User(String email, String password, String fullName, String role) {
+        this.fullName = fullName;
+        this.email = email;
+        this.password = password;
+        this.role = role;
+        this.active = true;
+    }
+
+    // Getters and setters
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public String getFullName() {
+        return fullName;
+    }
+
+    public void setFullName(String fullName) {
+        this.fullName = fullName;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
+    }
+
+    public String getRole() {
+        return role;
+    }
+
+    public void setRole(String role) {
+        this.role = role;
+    }
+
+    public String getAvatar() {
+        return avatar;
+    }
+
+    public void setAvatar(String avatar) {
+        this.avatar = avatar;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
+    @Override
+    public String toString() {
+        return "User{" +
+                "id=" + id +
+                ", fullName='" + fullName + '\'' +
+                ", email='" + email + '\'' +
+                ", role='" + role + '\'' +
+                ", active=" + active +
+                '}';
+    }
+}
+
+package com.shopverse.userservice.mapper;
+
+import com.shopverse.commonlib.model.UserInfoDTO;
+import com.shopverse.userservice.entity.User;
+
+public class UserInfoMapper {
+    public static UserInfoDTO fromEntity(User user) {
+        return new UserInfoDTO(
+            user.getId(),
+            user.getFullName(),
+            user.getEmail(),
+            user.getPassword(),
+            user.getRole(),
+            user.getAvatar(),
+            user.isActive()
+        );
+    }
+}
+
+package com.shopverse.userservice.mapper;
+
+import com.shopverse.commonlib.dto.*;
+import com.shopverse.userservice.entity.User;
+
+public class UserMapper {
+
+    // Tạo entity từ DTO khi đăng ký
+    public static User toEntity(UserDTO dto) {
+        User user = new User();
+        user.setEmail(dto.getEmail());
+        user.setPassword(dto.getPassword());
+        user.setFullName(dto.getFullName());
+        user.setRole(dto.getRole());
+        user.setAvatar(dto.getAvatar());
+        user.setActive(true); // mặc định là active khi đăng ký
+        return user;
+    }
+
+    // Tạo DTO trả về cho client
+    public static UserResponseDTO toResponseDTO(User user) {
+        return new UserResponseDTO(
+            user.getId(),
+            user.getFullName(),
+            user.getEmail(),
+            user.getRole(),
+            user.getAvatar(),
+            user.isActive()
+        );
+    }
+
+    // Cập nhật thông tin cá nhân
+    public static void updateProfile(User user, UserProfileUpdateDTO dto) {
+        user.setFullName(dto.getFullName());
+        user.setEmail(dto.getEmail());
+        user.setAvatar(dto.getAvatar());
+    }
+
+    // Cập nhật vai trò
+    public static void updateRole(User user, UserRoleUpdateDTO dto) {
+        user.setRole(dto.getRole());
+    }
+
+    // Cập nhật mật khẩu
+    public static void updatePassword(User user, PasswordChangeDTO dto) {
+        user.setPassword(dto.getNewPassword()); // nên mã hóa ở service
+    }
+}
+
+package com.shopverse.userservice.repository;
+
+import com.shopverse.userservice.entity.User;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface UserRepository extends JpaRepository<User, Long> {
+
+    // Tìm người dùng theo email
+    Optional<User> findByEmail(String email);
+
+    // Tìm người dùng có tên chứa từ khóa (không phân biệt hoa thường)
+    List<User> findByFullNameContainingIgnoreCase(String fullName);
+
+    // Kiểm tra email đã tồn tại (dùng cho validate khi tạo hoặc cập nhật)
+    boolean existsByEmail(String email);
+}
+
+package com.shopverse.userservice.service;
+
+import com.shopverse.userservice.entity.User;
+import com.shopverse.userservice.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Optional;
+
+@Service
+public class UserService {
+
+    @Autowired
+    private UserRepository userRepository;
+
+    public List<User> getAllUsers() {
+        return userRepository.findAll();
+    }
+
+    public User createUser(User user) {
+        if (userRepository.findByEmail(user.getEmail()).isPresent()) {
+            throw new IllegalArgumentException("Email đã tồn tại");
+        }
+        return userRepository.save(user);
+    }
+
+    public Optional<User> getUserById(Long id) {
+        return userRepository.findById(id);
+    }
+
+    public Optional<User> getUserByEmail(String email) {
+        return userRepository.findByEmail(email);
+    }
+
+    public boolean deleteUser(Long id) {
+        if (!userRepository.existsById(id)) return false;
+        userRepository.deleteById(id);
+        return true;
+    }
+
+    public User updateUser(Long id, User updatedUser) {
+        return userRepository.findById(id)
+            .map(user -> {
+                user.setFullName(updatedUser.getFullName());
+                user.setEmail(updatedUser.getEmail());
+                user.setAvatar(updatedUser.getAvatar());
+                user.setRole(updatedUser.getRole());
+                user.setPassword(updatedUser.getPassword());
+                user.setActive(updatedUser.isActive());
+                return userRepository.save(user);
+            })
+            .orElseThrow(() -> new IllegalArgumentException("User không tồn tại"));
+    }
+
+    public User updateUserProfile(Long id, User updatedData) {
+        return userRepository.findById(id)
+            .map(user -> {
+                user.setFullName(updatedData.getFullName());
+                user.setEmail(updatedData.getEmail());
+                user.setAvatar(updatedData.getAvatar());
+                return userRepository.save(user);
+            })
+            .orElseThrow(() -> new IllegalArgumentException("User không tồn tại"));
+    }
+
+    public User updateUserRole(Long id, String newRole) {
+        return userRepository.findById(id)
+            .map(user -> {
+                user.setRole(newRole);
+                return userRepository.save(user);
+            })
+            .orElseThrow(() -> new IllegalArgumentException("User không tồn tại"));
+    }
+
+    public boolean changePassword(Long id, String newPassword) {
+        return userRepository.findById(id)
+            .map(user -> {
+                user.setPassword(newPassword);
+                userRepository.save(user);
+                return true;
+            })
+            .orElse(false);
+    }
+
+    public List<User> searchUsersByName(String name) {
+        return userRepository.findByFullNameContainingIgnoreCase(name);
+    }
+
+    public User updateAccountStatus(Long id, boolean active) {
+        return userRepository.findById(id)
+            .map(user -> {
+                user.setActive(active);
+                return userRepository.save(user);
+            })
+            .orElseThrow(() -> new IllegalArgumentException("User không tồn tại"));
+    }
+}
+
+package com.shopverse.userservice;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cloud.client.discovery.EnableDiscoveryClient; 
+import org.springframework.cloud.openfeign.EnableFeignClients; 
+@EnableFeignClients
+@EnableDiscoveryClient 
+@SpringBootApplication
+public class UserServiceApplication {
+
+	public static void main(String[] args) {
+		SpringApplication.run(UserServiceApplication.class, args);
+	}
+
+}

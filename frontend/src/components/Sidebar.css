@@ -1,0 +1,91 @@
+.sv-sidebar-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 20px;
+  gap: 16px;
+  background-color: #fff;
+  border-right: 1px solid #ececf4;
+}
+
+/* Logo */
+.header-left .header-logo {
+  font-size: 20px;
+  font-weight: bold;
+  color: #2a7bf5;
+  text-decoration: none;
+}
+
+.sv-nav {
+  display: grid;
+  gap: 8px;
+}
+
+.sv-nav-item {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: #1f1f1f;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.sv-nav-item:hover {
+  background-color: #f0ecff;
+  color: #2a7bf5;
+}
+
+.sv-nav-item.active {
+  background-color: #2a7bf5;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(122, 63, 255, 0.2);
+}
+
+.sv-sidebar-actions {
+  margin-top: auto;
+  display: grid;
+  gap: 10px;
+}
+
+.sv-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #e2e2f3;
+  background-color: #fff;
+  color: #1f1f1f;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.sv-btn:hover {
+  background-color: #f9f6ff;
+}
+
+.sv-btn:active {
+  transform: translateY(1px);
+}
+
+.sv-btn-primary {
+  background-color: #2a7bf5;
+  color: #fff;
+  border: none;
+  box-shadow: 0 4px 12px rgba(122, 63, 255, 0.2);
+}
+
+.sv-btn-primary:hover {
+  filter: brightness(1.05);
+}
+
+.sv-btn-ghost {
+  background-color: transparent;
+  border-color: #d9d9ea;
+}
+
+.sv-btn-icon {
+  font-size: 18px;
+}

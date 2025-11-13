@@ -1,0 +1,137 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  font-family: 'Segoe UI', sans-serif;
+  background-color: #f7f7fb;
+  color: #1f1f1f;
+  line-height: 1.5;
+}
+
+.app-layout {
+  display: grid;
+  min-height: 100vh; 
+}
+
+.app-sidebar {
+  background-color: #fff;
+  border-right: 1px solid #ececf4;
+  height: 100vh; 
+  position: fixed;  
+  top: 0;
+  left: 0;
+  width: 260px;       
+  display: flex;
+  flex-direction: column;
+}
+
+.app-main-area {
+  flex: 1;
+  margin-left: 260px;    
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background-color: #fff;
+  border-bottom: 1px solid #ececf4;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.app-main {
+  flex: 1;
+  padding: 24px;
+  overflow-y: auto;  
+}
+
+.app-footer {
+  background-color: #eee;
+  text-align: center;
+  padding: 16px;
+  font-size: 14px;
+  color: #555;
+  border-top: 1px solid #ddd;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid #e2e2f3;
+  background-color: #fff;
+  color: #1f1f1f;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.button:hover {
+  background-color: #f9f6ff;
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+.button-primary {
+  background-color: #2a7bf5;
+  color: #fff;
+  border: none;
+  box-shadow: 0 4px 12px rgba(122, 63, 255, 0.2);
+}
+
+.button-primary:hover {
+  filter: brightness(1.05);
+}
+
+.button-ghost {
+  background-color: transparent;
+  border-color: #d9d9ea;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 1024px) {
+  .app-layout {
+    grid-template-columns: 100% 1fr;
+  }
+
+  .app-main {
+    padding: 16px;
+  }
+
+  .dropdown {
+    right: auto;
+    left: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .app-main {
+    padding: 12px;
+  }
+
+  .app-footer {
+    font-size: 12px;
+    padding: 12px;
+  }
+}
